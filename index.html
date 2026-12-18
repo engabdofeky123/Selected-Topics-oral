@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CS414P Quiz – Sensors, IoT and Edge AI</title>
+<style>
+:root{
+  --bg:#f4f6fb; --card:#fff; --text:#1c2333; --muted:#667085; --border:#dfe3ec;
+  --primary:#3b5bdb; --primary-soft:#e7ecff;
+  --ok:#1b8a4b; --ok-bg:#e6f6ec; --bad:#c92a2a; --bad-bg:#fdeaea;
+  --shadow:0 2px 10px rgba(20,30,60,.06);
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#0f1420; --card:#181f2e; --text:#e8ecf5; --muted:#9aa4b8; --border:#2a3348;
+    --primary:#7b96ff; --primary-soft:#222c4d;
+    --ok:#4cd388; --ok-bg:#123324; --bad:#ff7b7b; --bad-bg:#3a1a1c;
+    --shadow:none;
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);line-height:1.55}
+.wrap{max-width:860px;margin:0 auto;padding:20px 16px 60px}
+header h1{margin:6px 0 2px;font-size:1.6rem}
+header p{margin:0;color:var(--muted)}
+.tabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin:20px 0 14px}
+.tab{background:var(--card);border:2px solid var(--border);border-radius:12px;padding:10px 12px;cursor:pointer;text-align:left;color:var(--text);font:inherit;box-shadow:var(--shadow);transition:.15s}
+.tab:hover{border-color:var(--primary)}
+.tab.active{border-color:var(--primary);background:var(--primary-soft)}
+.tab .n{font-size:.75rem;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.tab .t{font-weight:650;font-size:.95rem}
+.tab .s{font-size:.8rem;color:var(--muted);margin-top:2px}
+.bar{height:8px;background:var(--border);border-radius:99px;overflow:hidden;margin:6px 0 4px}
+.bar>i{display:block;height:100%;background:var(--primary);width:0;transition:width .3s}
+.stats{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;color:var(--muted);font-size:.9rem;margin-bottom:14px}
+.stats b{color:var(--text)}
+.btn{background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:6px 12px;cursor:pointer;font:inherit;font-size:.85rem}
+.btn:hover{border-color:var(--primary);color:var(--primary)}
+.q{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:18px;margin-bottom:16px;box-shadow:var(--shadow)}
+.q h3{margin:0 0 12px;font-size:1.02rem;font-weight:600}
+.q h3 span{color:var(--primary);margin-right:6px}
+.opt{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:left;background:transparent;color:var(--text);border:2px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:8px;cursor:pointer;font:inherit;transition:.12s}
+.opt:hover:not(:disabled){border-color:var(--primary);background:var(--primary-soft)}
+.opt .l{flex:none;width:26px;height:26px;border-radius:50%;background:var(--primary-soft);color:var(--primary);display:grid;place-items:center;font-weight:700;font-size:.85rem}
+.opt:disabled{cursor:default}
+.opt.correct{border-color:var(--ok);background:var(--ok-bg)}
+.opt.correct .l{background:var(--ok);color:#fff}
+.opt.wrong{border-color:var(--bad);background:var(--bad-bg)}
+.opt.wrong .l{background:var(--bad);color:#fff}
+.fb{margin-top:10px;border-radius:10px;padding:12px 14px;animation:in .25s}
+.fb.ok{background:var(--ok-bg);border-left:5px solid var(--ok)}
+.fb.no{background:var(--bad-bg);border-left:5px solid var(--bad)}
+.fb strong{display:block;margin-bottom:4px}
+.fb.ok strong{color:var(--ok)} .fb.no strong{color:var(--bad)}
+.fb p{margin:4px 0 0}
+@keyframes in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+.result{background:var(--card);border:2px solid var(--primary);border-radius:14px;padding:20px;text-align:center;margin-top:10px}
+.result h2{margin:0 0 6px}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>CS414P: Sensors, IoT and Edge AI</h1>
+    <p>69 multiple-choice questions in 4 parts. Pick an answer to see the result instantly.</p>
+  </header>
+  <div class="tabs" id="tabs"></div>
+  <div class="stats">
+    <div>Part progress: <b id="pDone">0</b>/<b id="pTotal">0</b> &nbsp;|&nbsp; Correct: <b id="pOk">0</b></div>
+    <div>Overall: <b id="allOk">0</b> correct of <b id="allDone">0</b> answered (69 total)
+      <button class="btn" id="resetPart">Reset part</button>
+      <button class="btn" id="resetAll">Reset all</button></div>
+  </div>
+  <div class="bar"><i id="barFill"></i></div>
+  <div id="quiz"></div>
+  <div class="result hidden" id="result"></div>
+</div>
+
+<script>
+const PARTS = [
+  {name:"Microcontrollers & Sensors"},
+  {name:"IoT, Smart Dust & ThingSpeak"},
+  {name:"AI Model Compression & TinyML"},
+  {name:"Cryptography, Blockchain & Digital Twins"}
+];
+
+// Q(number, partIndex, question, [A,B,C,D], correctLetter, explanation)
+const DATA = [];
+function Q(n,p,q,o,a,e){DATA.push({n,p,q,o,a:"ABCD".indexOf(a),e});}
+
+/* ---------- Part 1: Microcontrollers & Sensors ---------- */
+Q(1,0,`Which built-in sensor does the Arduino Nano 33 IoT have?`,[
+`LSM9DS1 9-axis IMU together with an HTS221 temperature and humidity sensor`,
+`LSM6DS3 6-axis IMU only (3-axis accelerometer and 3-axis gyroscope)`,
+`BMI270 IMU, BMM150 magnetometer and APDS-9960 light/gesture sensor`,
+`MPU-6050 IMU and MAX30102 pulse oximeter`],"B",
+`The Nano 33 IoT has only one on-board sensor, the LSM6DS3 IMU. The NINA-W102 (Wi-Fi/BLE radio) and ATECC608A (crypto element) are not sensors, so temperature, light and similar sensors must be added externally.`);
+Q(2,0,`Which microcontroller is the main processor of the Arduino Nano 33 IoT?`,[
+`ATmega328P, an 8-bit AVR running at 16 MHz`,
+`nRF52840, an Arm Cortex-M4F running at 64 MHz`,
+`SAMD21 (SAMD21G18A), a 32-bit Arm Cortex-M0+ running at 48 MHz`,
+`RP2040, a dual-core Arm Cortex-M0+ running at 133 MHz`],"C",
+`The Nano 33 IoT is built around the SAMD21G18A (256 KB flash, 32 KB SRAM). Wi-Fi and Bluetooth come from the separate u-blox NINA-W102 module; the nRF52840 is the processor of the Nano 33 BLE family.`);
+Q(3,0,`A student connects a 5 V sensor output directly to a digital pin of the Nano 33 IoT. Why is this a problem?`,[
+`The board works at 3.3 V and its I/O pins are not 5 V tolerant, so the pin can be damaged; a level shifter or voltage divider is needed`,
+`Digital pins on the Nano 33 IoT only accept analog signals`,
+`The board will automatically switch to 5 V logic and run more slowly`,
+`There is no problem, because all Arduino boards use 5 V logic`],"A",
+`Unlike the Arduino Uno, the Nano 33 boards run at 3.3 V. Applying 5 V to an I/O pin can permanently damage the microcontroller, so 5 V signals must be shifted down first.`);
+Q(4,0,`Which set of sensors is found on the Arduino Nano 33 BLE Sense Rev2?`,[
+`LSM9DS1, HTS221, LPS22HB, APDS-9960 and MP34DT05`,
+`LSM6DS3 only`,
+`BMI270, BMM150, HS3003, LPS22HB, APDS-9960 and MP34DT06JTR`,
+`MPU-6050, MAX30102, HC-SR04 and DHT22`],"C",
+`Rev2 uses the BMI270 (accel + gyro), BMM150 (magnetometer), HS3003 (temperature/humidity), LPS22HB (pressure), APDS-9960 (proximity/light/colour/gesture) and MP34DT06JTR (microphone). The first option is the Rev1 set.`);
+Q(5,0,`Which microcontroller does the Arduino Nano 33 BLE Sense Rev2 use?`,[
+`ESP32, a dual-core Xtensa processor with Wi-Fi`,
+`nRF52840, an Arm Cortex-M4F at 64 MHz with 1 MB flash, 256 KB RAM and built-in Bluetooth LE`,
+`ATmega4809, an 8-bit AVR at 20 MHz`,
+`SAMD21, an Arm Cortex-M0+ at 48 MHz with 32 KB RAM`],"B",
+`The Nordic nRF52840 provides Bluetooth LE on-chip and has a floating-point unit (the 'F' in M4F), which makes the board popular for TinyML with TensorFlow Lite for Microcontrollers.`);
+Q(6,0,`Which on-board sensor of the Nano 33 BLE Sense Rev2 would you use for a TinyML keyword-spotting ('yes'/'no') project?`,[
+`APDS-9960, because it detects hand gestures`,
+`LPS22HB, because pressure changes when someone speaks`,
+`BMM150, because it measures the magnetic field of the voice`,
+`MP34DT06JTR, a digital MEMS microphone with PDM output`],"D",
+`Keyword spotting needs audio. The MP34DT06JTR is a MEMS microphone whose PDM output is read with the PDM library and turned into spectrogram features for the model.`);
+Q(7,0,`Which of the following is NOT a typical application of the MPU-6050?`,[
+`Blood oxygen (SpO2) measurement`,
+`Fall detection for elderly people`,
+`Drone and self-balancing robot stabilisation`,
+`Camera gimbals and image stabilisation`],"A",
+`The MPU-6050 is a motion sensor (accelerometer + gyroscope). SpO2 measurement needs an optical sensor such as the MAX30102.`);
+Q(8,0,`How does an Arduino usually communicate with the MPU-6050?`,[
+`Over I²C, at address 0x68 (or 0x69 when the AD0 pin is pulled high)`,
+`Over a single analog pin that outputs a voltage proportional to angle`,
+`Over Wi-Fi using HTTP requests`,
+`Over the TRIG and ECHO pins`],"A",
+`The MPU-6050 is an I²C device (SDA/SCL). Its AD0 pin selects between two addresses, so two sensors can share one I²C bus.`);
+Q(9,0,`What is the Digital Motion Processor (DMP) inside the MPU-6050?`,[
+`A separate microcontroller that must be programmed in assembly by the user`,
+`A built-in temperature compensation resistor`,
+`An on-chip processor that fuses accelerometer and gyroscope data (e.g. into quaternions), reducing the work done by the host microcontroller`,
+`A memory chip that stores the Arduino sketch`],"C",
+`The DMP runs motion-fusion algorithms on the sensor itself and outputs orientation data such as quaternions, so the host does not have to run the fusion filter.`);
+Q(10,0,`Which sensors exist in the MPU-6050?`,[
+`3-axis accelerometer, 3-axis gyroscope and 3-axis magnetometer`,
+`3-axis accelerometer, barometric pressure and humidity sensor`,
+`3-axis gyroscope, magnetometer and temperature sensor`,
+`3-axis accelerometer, 3-axis gyroscope and an on-die temperature sensor`],"D",
+`The MPU-6050 is a 6-axis MEMS device with an accelerometer (±2 to ±16 g), a gyroscope (±250 to ±2000 °/s) and a temperature sensor. It has no magnetometer (the MPU-9250 adds one).`);
+Q(11,0,`The MPU-6050 accelerometer is set to ±2 g, where the sensitivity is 16384 LSB/g. A raw reading of 8192 corresponds to which acceleration?`,[
+`2 g`,`0.5 g`,`8192 g`,`1 g`],"B",
+`Acceleration = raw / sensitivity = 8192 / 16384 = 0.5 g. At rest and level, the Z axis reads about 16384 (1 g).`);
+Q(12,0,`The MPU-6050 gyroscope is set to ±250 °/s, where the sensitivity is 131 LSB/(°/s). A raw reading of 1310 means the sensor is rotating at:`,[
+`131 °/s`,`1 °/s`,`250 °/s`,`10 °/s`],"D",
+`Angular rate = raw / sensitivity = 1310 / 131 = 10 °/s. Wider ranges (e.g. ±2000 °/s) have lower sensitivity (16.4 LSB/(°/s)).`);
+Q(13,0,`What are the main applications of the MAX30102 sensor?`,[
+`Distance measurement using time of flight`,
+`Indoor CO2 and air-quality monitoring`,
+`Measuring roll, pitch and yaw angles`,
+`Heart-rate (BPM) and blood oxygen saturation (SpO2) measurement`],"D",
+`The MAX30102 is an optical pulse oximeter and heart-rate sensor using red and infrared LEDs (photoplethysmography). Uses include fitness bands, remote patient monitoring, sleep monitoring and HRV analysis.`);
+Q(14,0,`How does the MAX30102 estimate SpO2?`,[
+`By measuring the electrical resistance of the skin`,
+`From the 'ratio of ratios' R = (AC_red/DC_red) / (AC_IR/DC_IR) of the red and infrared light signals`,
+`By counting ultrasonic echoes from blood vessels`,
+`From the temperature difference between two fingers`],"B",
+`Oxygenated and deoxygenated haemoglobin absorb red (~660 nm) and infrared (~880 nm) light differently. The pulsatile (AC) and steady (DC) parts of both signals give R, which a calibration curve converts to SpO2.`);
+Q(15,0,`Which problem most commonly corrupts MAX30102 heart-rate and SpO2 readings?`,[
+`The magnetic field of nearby motors`,
+`Changes in barometric pressure`,
+`Finger movement, changing finger pressure and ambient light leaking in`,
+`Room humidity above 30 %`],"C",
+`Optical (PPG) signals are very sensitive to motion artefacts and stray light. Keep the finger still with gentle, constant pressure, shield the sensor, and filter the signal.`);
+Q(16,0,`An HC-SR04 ultrasonic sensor measures an echo time Δt. Which formula gives the distance d (c = speed of sound)?`,[
+`d = c × Δt`,`d = (c × Δt) / 2`,`d = 2 × c × Δt`,`d = c / Δt`],"B",
+`Δt is the round-trip time (to the object and back), so it is divided by 2. With c ≈ 343 m/s at 20 °C, a handy shortcut is d (cm) ≈ Δt (µs) / 58.`);
+Q(17,0,`An HC-SR04 reports an echo time of 1160 µs at 20 °C (c ≈ 343 m/s). What is the distance to the object?`,[
+`About 40 cm`,`About 58 cm`,`About 10 cm`,`About 20 cm`],"D",
+`d = 343 × 1160×10⁻⁶ / 2 ≈ 0.199 m ≈ 20 cm. The shortcut gives the same result: 1160 / 58 = 20 cm.`);
+Q(18,0,`How is a single HC-SR04 measurement started?`,[
+`By sending a 10 µs HIGH pulse to the TRIG pin; the module then emits eight 40 kHz ultrasonic pulses and holds ECHO HIGH for the round-trip time`,
+`By connecting ECHO to 5 V for one second`,
+`By sending the distance value over I²C`,
+`By shining an infrared LED at the object`],"A",
+`The Arduino triggers with a short pulse and measures how long ECHO stays HIGH, for example with pulseIn(). The useful range is roughly 2 cm to 4 m.`);
+Q(19,0,`Which statement correctly describes yaw?`,[
+`Rotation about the longitudinal (front-to-back) axis; one wing goes up and the other down`,
+`Rotation about the lateral (side-to-side) axis; the nose tilts up or down`,
+`Rotation that can be calculated directly from an accelerometer at rest`,
+`Rotation about the vertical axis; the nose turns left or right (heading)`],"D",
+`Yaw is rotation about the vertical (Z) axis. The first option describes roll and the second describes pitch. Yaw cannot be found from an accelerometer because turning about the vertical axis does not change the gravity vector; it needs a gyroscope or magnetometer.`);
+Q(20,0,`Using a common convention, which formula gives the roll angle from a stationary accelerometer?`,[
+`roll = atan2(a_y, a_z)`,
+`roll = a_x × a_y × a_z`,
+`roll = √(a_x² + a_y² + a_z²)`,
+`roll = a_z / 9.81`],"A",
+`At rest the accelerometer measures only gravity, so tilt follows from the direction of that vector: roll = atan2(a_y, a_z) and pitch = atan2(−a_x, √(a_y² + a_z²)). The third option is the magnitude (SVM), not an angle.`);
+Q(21,0,`Why are gyroscope and accelerometer readings often combined in a complementary filter, e.g. angle = 0.98 × (angle + ω·dt) + 0.02 × angle_acc?`,[
+`Because the accelerometer measures yaw directly while the gyroscope cannot`,
+`Because the gyroscope is accurate in the short term but drifts over time, while the accelerometer is noisy in the short term but has no long-term drift`,
+`Because the filter increases the sensor's measurement range`,
+`Because it removes the need to calibrate either sensor`],"B",
+`Integrating the gyroscope gives smooth angles that slowly drift; the accelerometer gives drift-free but noisy tilt. The filter trusts the gyroscope for fast changes and the accelerometer for the long-term reference.`);
+Q(52,0,`Using an accelerometer's signal vector magnitude SVM = √(a_x² + a_y² + a_z²), which sequence detects a person's fall?`,[
+`A single SVM spike above 1 g`,
+`Free fall (SVM near 0 g) → impact (SVM above about 2.5–3 g) → orientation change (> about 60°) → inactivity (SVM near 1 g for ≥ 2 s)`,
+`Impact → free fall → standing up → walking`,
+`SVM stays at exactly 1 g for 10 s`],"B",
+`Detecting the whole sequence, rather than a single spike, separates real falls from jumping or sitting down hard. Use the ±8 g range so the impact is not clipped, then trigger an alarm with a cancel button.`);
+Q(53,0,`An accelerometer reads a_x = 0.3 g, a_y = 0.4 g and a_z = 1.2 g. What is the SVM?`,[
+`1.9 g`,`1.3 g`,`0.9 g`,`1.69 g`],"B",
+`SVM = √(0.3² + 0.4² + 1.2²) = √(0.09 + 0.16 + 1.44) = √1.69 = 1.3 g. Note that 1.69 is the value before taking the square root.`);
+Q(54,0,`A person sits down hard on a chair: the SVM briefly reaches 2.8 g, but there is no free-fall phase, the body stays upright, and the person keeps moving. What should a sequence-based fall detector do?`,[
+`Raise a fall alarm, because the SVM exceeded 2.5 g`,
+`Call emergency services immediately`,
+`Turn the sensor off`,
+`Not raise an alarm, because the free-fall, orientation-change and inactivity stages are missing`],"D",
+`A single impact-like spike is common in daily life. Requiring the full sequence is exactly what prevents false alarms from sitting down hard, jumping or dropping the device.`);
+Q(55,0,`Which of the following are three microcontrollers?`,[
+`MPU-6050, MAX30102 and HC-SR04`,
+`ThingSpeak, TensorFlow Lite and Teachable Machine`,
+`ATmega328P, nRF52840 and ESP32`,
+`LSM6DS3, HTS221 and APDS-9960`],"C",
+`ATmega328P (8-bit AVR, Arduino Uno/Nano), nRF52840 (Cortex-M4F, Nano 33 BLE Sense) and ESP32 (dual-core with Wi-Fi + Bluetooth). Other examples: SAMD21, STM32 and RP2040. The other options list sensors or software.`);
+Q(56,0,`What is the main reason to choose an ESP32 instead of an ATmega328P for an IoT node?`,[
+`The ESP32 has built-in Wi-Fi and Bluetooth and a 32-bit dual-core processor at up to 240 MHz`,
+`The ESP32 works only at 5 V`,
+`The ATmega328P has more RAM`,
+`The ESP32 cannot be programmed with the Arduino IDE`],"A",
+`The ESP32 can connect directly to Wi-Fi (e.g. to send data to ThingSpeak) and has far more processing power and memory; the ATmega328P needs an external network module.`);
+Q(57,0,`Why is the Arduino Uno's ATmega328P unsuitable for running most TinyML neural networks?`,[
+`It has no digital pins`,
+`It cannot read sensors`,
+`It has only 32 KB of flash and 2 KB of SRAM, running at 16 MHz, which is too little to store a model and its activations`,
+`It only supports Python`],"C",
+`Even small quantized models usually need tens of kilobytes of RAM for activations. Boards such as the Nano 33 BLE Sense (256 KB RAM, 1 MB flash) or an ESP32 are typical TinyML targets.`);
+
+/* ---------- Part 2: IoT, Smart Dust & ThingSpeak ---------- */
+Q(22,1,`What is smart dust?`,[
+`Fine particles detected by an air-quality sensor`,
+`A cleaning robot that collects dust in smart homes`,
+`A network of tiny wireless sensor nodes (motes) that sense and report data`,
+`A data-compression technique for IoT cloud platforms`],"C",
+`Smart dust is a self-organising network of very small motes, each combining MEMS sensors, a tiny processor, wireless communication and a power source. The idea was proposed by Kristofer Pister at UC Berkeley.`);
+Q(23,1,`What is the biggest design constraint for smart-dust motes?`,[
+`Screen resolution`,
+`Keyboard size`,
+`The cost of cloud storage`,
+`Energy: motes have tiny batteries or energy harvesting, so they must sleep most of the time and transmit very little`],"D",
+`Because motes are millimetre-scale, their energy budget is extremely small. Designs rely on low duty cycles, ultra-low-power radios and harvesting from light, vibration or heat.`);
+Q(24,1,`Which is a typical application of smart dust?`,[
+`Streaming high-definition video to a data centre`,
+`Monitoring conditions spread over large areas, such as crops, bridges, buildings or forests`,
+`Replacing the processors in laptops`,
+`Charging mobile phones wirelessly`],"B",
+`Many cheap motes scattered over an area provide dense, distributed sensing: precision agriculture, structural health monitoring, environmental and wildfire monitoring, and military surveillance.`);
+Q(25,1,`When sending sensor readings from an Arduino to ThingSpeak, which call uploads the data, and what does it return on success?`,[
+`ThingSpeak.writeFields(channelID, writeKey); it returns 200`,
+`ThingSpeak.setField(n, value); it returns 404`,
+`WiFi.begin(ssid, pass); it returns 200`,
+`ThingSpeak.readField(channelID, n); it returns 1`],"A",
+`After setting each field with setField(), writeFields() sends them using the Channel ID and Write API Key and returns 200 on success. A free account allows one update every 15 s per channel.`);
+Q(26,1,`An Arduino on a free ThingSpeak account sends an update every 5 s. What happens?`,[
+`All updates are stored and plotted normally`,
+`ThingSpeak automatically averages the readings into one value per minute`,
+`Updates that arrive less than 15 s after the previous one are not stored, so data is lost; the sketch should wait at least 15 s between writes`,
+`The channel is deleted`],"C",
+`The free licence limits each channel to one update every 15 s. Faster writes fail (writeFields() does not return 200), so use delay(15000) or a timer, or send several fields in one update.`);
+Q(27,1,`How many data fields can one ThingSpeak channel hold?`,[`8`,`1`,`100`,`Unlimited`],"A",
+`Each channel has up to 8 fields (field1–field8) plus location and status fields. More quantities need more channels.`);
+Q(28,1,`Which of the following is a use of ThingSpeak?`,[
+`Compiling and uploading Arduino firmware`,
+`Collecting, visualising and analysing sensor data (with MATLAB) and triggering alerts`,
+`Mining cryptocurrency on IoT devices`,
+`Training large image-classification models from a webcam`],"B",
+`ThingSpeak is MathWorks' IoT analytics cloud platform: it stores time-stamped data in channels, shows live charts, runs MATLAB analysis, triggers actions (React, ThingHTTP) and shares or exports data.`);
+Q(29,1,`Which ThingSpeak app watches channel data and triggers an action when a condition is met (e.g. temperature above 35 °C)?`,[
+`ThingTweet`,`MATLAB Visualization`,`React`,`TimeControl`],"C",
+`React checks a condition on new data and then runs an action, such as ThingHTTP (calling a web service) or a MATLAB analysis that sends an email alert.`);
+Q(30,1,`A phone app must display data from a PRIVATE ThingSpeak channel. What does it need?`,[
+`The Write API Key only`,
+`The account password`,
+`Nothing; private channels can be read by anyone`,
+`The Channel ID and the channel's Read API Key`],"D",
+`Private channels are read with the Read API Key; the Write API Key is for uploading. Never put the account password, or a Write key, inside an app that others use.`);
+
+/* ---------- Part 3: AI Model Compression & TinyML ---------- */
+Q(31,2,`In asymmetric (affine) quantization of a tensor, which equations give the scale s and the quantized value q?`,[
+`s = (q_max − q_min) / (x_max − x_min); q = round(x × s) − z`,
+`s = max|x| × (2^(b−1) − 1); q = x / s`,
+`s = (x_max − x_min) / (q_max − q_min); q = clamp(round(x / s) + z, q_min, q_max)`,
+`s = x_max − x_min; q = round(x − z)`],"C",
+`The scale is the float range divided by the integer range, the zero-point is z = round(q_min − x_min / s), and each element is rounded and clamped. Dequantization is x̂ = s × (q − z).`);
+Q(32,2,`A tensor with values in [−1, 3] is quantized to unsigned 8 bits (q_min = 0, q_max = 255). What are the scale s and zero-point z?`,[
+`s ≈ 0.0157 and z = 64`,`s = 4 and z = 0`,`s ≈ 0.0157 and z = 0`,`s = 255 and z = −1`],"A",
+`s = (3 − (−1)) / (255 − 0) = 4/255 ≈ 0.0157; z = round(0 − (−1)/0.0157) = round(63.75) = 64. The real value 0 therefore maps exactly to q = 64.`);
+Q(33,2,`In symmetric INT8 quantization, which statement is correct?`,[
+`The zero-point is always 128`,
+`The zero-point is 0 and the scale is s = max|x| / 127`,
+`The scale is s = x_max − x_min`,
+`Negative values cannot be represented`],"B",
+`Symmetric quantization centres the range on zero, so z = 0 and s = max|x| / (2^(b−1) − 1) = max|x| / 127 for 8 bits. It is simpler and fast for weights; asymmetric quantization suits skewed data such as ReLU activations.`);
+Q(34,2,`Which losses are minimised together when distilling an AI model?`,[
+`Only the mean squared error between the student's weights and the teacher's weights`,
+`The L1 norm of the weights plus a sparsity penalty`,
+`The quantization error (MSE) and the SQNR`,
+`A soft loss (KL divergence between temperature-softened teacher and student outputs) plus a hard loss (cross-entropy with the true labels)`],"D",
+`Total loss L = α·T²·KL(p_teacher(T) ‖ p_student(T)) + (1 − α)·CE(y, p_student(1)). The T² factor keeps gradient sizes stable and α balances the two terms. A feature (hint) loss may also be added.`);
+Q(35,2,`In knowledge distillation, the softmax is computed as p_i = exp(z_i / T) / Σ_j exp(z_j / T). What happens when the temperature T is raised above 1?`,[
+`The outputs become one-hot, hiding all information except the top class`,
+`The model's weights are frozen`,
+`The output distribution becomes softer, revealing how similar the teacher thinks the other classes are ('dark knowledge')`,
+`Training becomes impossible`],"C",
+`A higher T spreads probability over the non-top classes, e.g. that a '7' looks more like a '1' than a '0'. The student learns this extra information from the teacher's soft targets.`);
+Q(36,2,`Which statement about the teacher and the student in knowledge distillation is correct?`,[
+`A large, already-trained teacher is kept fixed while a smaller, faster student is trained to match its outputs`,
+`The teacher and student must have exactly the same architecture and size`,
+`The student is trained first and then teaches the teacher`,
+`Both networks are discarded after training and only the dataset is deployed`],"A",
+`Only the compact student is deployed (e.g. on a microcontroller). Its architecture can differ from the teacher's; it simply learns to imitate the teacher's predictions.`);
+Q(37,2,`Which is the correct order of steps in model pruning?`,[
+`Train the dense model → score weight importance → choose sparsity target → apply a binary mask → fine-tune → iterate → evaluate → deploy`,
+`Apply a binary mask → train the dense model → deploy → score weight importance`,
+`Quantize the model → distil it → train the dense model → apply the mask`,
+`Fine-tune → train the dense model → choose sparsity → deploy without evaluation`],"A",
+`Pruning starts from a well-trained dense model, removes the least important weights or structures (W_pruned = W ⊙ M), fine-tunes to recover accuracy, iterates for higher sparsity, then evaluates and deploys in a sparse or reduced form.`);
+Q(38,2,`A model must run faster on an ordinary microcontroller that has no special support for sparse matrices. Which pruning type gives a real speed-up?`,[
+`Unstructured pruning of individual weights`,
+`Random pruning without fine-tuning`,
+`Pruning only the bias terms`,
+`Structured pruning that removes whole filters, channels or neurons`],"D",
+`Structured pruning produces a smaller dense network that standard kernels run faster. Unstructured pruning leaves zeros scattered inside the same-sized matrices, which only saves time with sparse-aware hardware or libraries (though it can still compress storage).`);
+Q(39,2,`A layer has 1,000,000 weights and is pruned to 80 % sparsity. How many non-zero weights remain?`,[
+`800,000`,`200,000`,`80,000`,`1,000,000`],"B",
+`Sparsity is the fraction of weights set to zero: 80 % of 1,000,000 = 800,000 are zero, leaving 200,000 non-zero weights.`);
+Q(43,2,`Which list gives three possible applications of Teachable Machine?`,[
+`Blockchain mining, hash generation and smart-contract deployment`,
+`Measuring distance, heart rate and air pressure`,
+`Image model (recycling sorter), audio model (sound commands) and pose model (exercise/posture coach)`,
+`Compiling firmware, flashing bootloaders and debugging I²C`],"C",
+`Teachable Machine trains image, audio and pose models. Models export to TensorFlow.js for the web and TensorFlow Lite for phones, Raspberry Pi and microcontrollers.`);
+Q(44,2,`Why can Teachable Machine train a useful image classifier from only a few dozen examples per class in seconds?`,[
+`It downloads millions of labelled images from the internet during training`,
+`It uses transfer learning: a pretrained network (MobileNet for images) extracts features, and only a small classifier on top is trained`,
+`It does not train anything; it compares pixels with stored examples`,
+`It uses the GPU of a remote supercomputer`],"B",
+`Reusing a network already trained on a large dataset means only the final layers learn your classes, so few samples and little computation are needed. Training runs in the browser.`);
+Q(45,2,`You want to run a Teachable Machine image model on a microcontroller. Which export path is appropriate?`,[
+`Export as an animated GIF`,
+`Export as TensorFlow.js and copy the JavaScript to the Arduino`,
+`Export only the training images and retrain on the board`,
+`Export a quantized TensorFlow Lite model, convert it to a C array and run it with TensorFlow Lite for Microcontrollers`],"D",
+`Microcontrollers run TensorFlow Lite for Microcontrollers. The quantized (INT8) .tflite file is converted to a C array (e.g. with xxd -i) and compiled into the sketch.`);
+Q(58,2,`Which are three AI model compression techniques?`,[
+`Data augmentation, dropout and batch normalisation`,
+`Gradient descent, backpropagation and early stopping`,
+`Encryption, hashing and digital signatures`,
+`Quantization, pruning and knowledge distillation`],"D",
+`Quantization uses fewer bits (e.g. INT8, about 4× smaller), pruning removes unimportant weights or channels, and distillation trains a small student to imitate a large teacher. They are often combined: distil, then prune, then quantize.`);
+Q(59,2,`A model stored as 32-bit floats takes 40 MB. Roughly how large is it after INT8 quantization of all weights?`,[
+`10 MB`,`20 MB`,`5 MB`,`40 MB`],"A",
+`Each weight shrinks from 32 bits to 8 bits, so the size drops about 4×: 40 MB / 4 = 10 MB (plus a small overhead for scales and zero-points).`);
+Q(60,2,`What is quantization-aware training (QAT)?`,[
+`Quantizing the model after training without any data`,
+`Training a separate small model from scratch`,
+`Simulating quantization ('fake quantization') during training or fine-tuning, so the model learns to stay accurate at low precision`,
+`Removing all weights smaller than a threshold`],"C",
+`Post-training quantization is quick but can lose accuracy. QAT inserts quantize-dequantize steps in the forward pass during training, so the weights adapt; it usually gives better INT8 accuracy.`);
+
+/* ---------- Part 4: Cryptography, Blockchain & Digital Twins ---------- */
+Q(40,3,`Which is a valid use of an online hash generator?`,[
+`Encrypting confidential files so they can be decrypted later`,
+`Verifying a downloaded file by comparing its SHA-256 with the published checksum`,
+`Recovering the original password from its hash`,
+`Compressing large files to save storage`],"B",
+`Hashes are one-way fingerprints, not encryption or compression. They are used for integrity checks, duplicate detection, HMACs and test vectors. Never paste real passwords or private keys into an online tool.`);
+Q(41,3,`You change one letter in a message and hash it again with SHA-256. What happens to the hash?`,[
+`It changes in exactly one character`,
+`It stays the same, because the change is small`,
+`It changes completely: about half of the output bits flip (the avalanche effect)`,
+`It becomes twice as long`],"C",
+`Good hash functions show the avalanche effect: any tiny input change gives an unrelated-looking output. This is why a hash reliably detects even a single corrupted bit.`);
+Q(42,3,`How long is a SHA-256 hash?`,[
+`256 bits, usually written as 64 hexadecimal characters`,
+`256 characters`,
+`It depends on the size of the input file`,
+`32 bits, written as 8 hexadecimal characters`],"A",
+`SHA-256 always outputs 256 bits (32 bytes) whatever the input size. Each hexadecimal character encodes 4 bits, so the hash is 64 hex characters long.`);
+Q(46,3,`Which items are stored in a blockchain block header?`,[
+`The user's private key and wallet password`,
+`Only the list of all transactions in plain text`,
+`The full copy of the entire blockchain`,
+`The previous block's hash, a timestamp, the Merkle root, the nonce and the difficulty target`],"D",
+`The header links each block to the previous one (hash chain) and summarises its transactions with the Merkle root. Other blockchain components include transactions with digital signatures, the distributed ledger, consensus, wallets and smart contracts.`);
+Q(47,3,`What is the Merkle root in a block header?`,[
+`A single hash that summarises all transactions in the block, built by hashing transaction hashes in pairs up a tree`,
+`The address of the first miner`,
+`The encrypted private key of the block creator`,
+`The total value of all transactions`],"A",
+`Transactions are hashed, then pairs of hashes are hashed repeatedly until one root remains. Changing any transaction changes the root, and a short Merkle proof shows that a transaction belongs to a block without downloading all of it.`);
+Q(48,3,`Someone changes a transaction in an old block. Why is this detected?`,[
+`The miner who created the block receives an email`,
+`The change alters that block's hash, which no longer matches the 'previous hash' stored in the next block, so the chain breaks unless all later blocks are re-mined`,
+`Blocks are stored as read-only files on every computer`,
+`The timestamp automatically resets to zero`],"B",
+`Each block stores the hash of the one before it. Rewriting history would require redoing the Proof-of-Work for every later block faster than the honest network, which is practically impossible.`);
+Q(49,3,`What is a nonce in a Proof-of-Work blockchain?`,[
+`A number in the block header that miners change until SHA-256(SHA-256(header)) is below the difficulty target`,
+`The private key used to sign transactions`,
+`The total number of blocks in the chain`,
+`The reward a miner receives for adding a block`],"A",
+`'Nonce' means 'number used only once'. Finding it takes huge trial and error but anyone can verify it with one hash. In Bitcoin it is a 32-bit field; in Ethereum the word also means an account's transaction counter.`);
+Q(50,3,`How does Bitcoin keep the average time between blocks near 10 minutes as mining power changes?`,[
+`Miners agree on a new nonce size every day`,
+`The block reward is doubled whenever blocks are slow`,
+`Blocks are added on a fixed clock schedule by a central server`,
+`The difficulty target is recalculated every 2016 blocks (about two weeks) from how long those blocks took`],"D",
+`If the last 2016 blocks were found too quickly the target is lowered (mining gets harder), and if too slowly it is raised. This keeps block production near one block per 10 minutes.`);
+Q(51,3,`How does Proof-of-Stake (used by Ethereum since 2022) differ from Proof-of-Work?`,[
+`Validators are chosen according to the cryptocurrency they lock up (stake) instead of competing to find a nonce, which uses far less energy`,
+`It requires even more hashing power than Proof-of-Work`,
+`It removes the need for any consensus mechanism`,
+`Only one central company can add blocks`],"A",
+`In PoS, validators put up a stake that can be cut ('slashed') if they cheat. There is no energy-hungry nonce search; Ethereum's move to PoS reduced its energy use by more than 99 %.`);
+Q(61,3,`What is a healthcare digital twin?`,[
+`A virtual model of a patient, organ, device or hospital process that is continuously updated with real data and linked to it in both directions`,
+`A static electronic health record stored in the cloud`,
+`A one-off computer simulation run before surgery and then discarded`,
+`A 3D-printed replica of a patient's organ`],"A",
+`Unlike a static record or one-off simulation, a digital twin stays linked to the real system: data flows in (wearables, EHR, images) and predictions, alerts or what-if results flow back to clinicians or devices.`);
+Q(62,3,`A virtual model receives patient data automatically from wearables, but nothing ever flows back to the patient, clinicians or devices. What is it called?`,[
+`A full digital twin`,`A digital model`,`A digital shadow`,`A physical twin`],"C",
+`A digital model has no automatic data link; a digital shadow updates automatically in one direction only (physical → digital); a digital twin has automatic flow in both directions.`);
+Q(63,3,`Which is a typical application of a healthcare digital twin?`,[
+`Printing a patient's appointment letter`,
+`Simulating a patient's heart (or other organ) to test treatment options or device settings before applying them`,
+`Replacing the hospital's Wi-Fi network`,
+`Storing X-ray images as backups`],"B",
+`Patient-specific twins allow 'in silico' experiments, such as planning cardiac procedures, personalising drug doses or predicting deterioration, so clinicians can compare options safely.`);
+Q(64,3,`What is an elderly digital twin?`,[
+`A video call service connecting older people with relatives`,
+`A personalised virtual model of an older person (and their home and routine) that learns their normal pattern and detects deviations`,
+`A robot that performs household tasks for older people`,
+`A medical record listing an older person's prescriptions`],"B",
+`Built from wearable IMUs, heart-rate/SpO2 sensors and home sensors, it supports ageing in place: fall detection and risk prediction, unusual inactivity, early signs of illness, medication reminders and alerts to carers.`);
+Q(65,3,`Which set of sensors best respects an older person's privacy while still capturing their daily routine for a digital twin?`,[
+`Cameras in every room, recording continuously`,
+`Microphones that record all conversations`,
+`Motion (PIR) sensors, door contacts, bed/chair pressure sensors and a wearable IMU`,
+`A drone that follows the person around the house`],"C",
+`Non-camera sensors capture activity patterns (movement, sleep, meals, doors opened) without images or speech, which makes residents and families far more likely to accept the system.`);
+Q(66,3,`An elderly person's twin has learned that they are normally active in the kitchen between 7 and 8 a.m. Today no motion is detected anywhere until 11 a.m. What should the twin do?`,[
+`Nothing; one unusual morning is never important`,
+`Delete the learned routine and start again`,
+`Switch off all the home sensors`,
+`Flag the deviation and trigger a check-in, e.g. a phone call or an alert to a carer`],"D",
+`Detecting deviations from the person's own baseline is the core value of an elderly twin. Unusual inactivity can indicate a fall, illness or confusion, so an escalating check-in is appropriate.`);
+Q(67,3,`What is a smart home digital twin?`,[
+`A CAD floor plan of a house`,
+`A mobile app that switches lights on and off remotely`,
+`A virtual, real-time replica of a home synchronised with IoT sensor data, used to monitor, predict, test what-if scenarios and control devices`,
+`A backup copy of the home router's configuration`],"C",
+`Uses include energy optimisation, indoor air quality and comfort, fault detection, security and what-if simulation. A key design rule is layered safety: local controllers keep working if the twin or cloud fails.`);
+Q(68,3,`Which messaging protocol is commonly used to stream sensor data from home IoT devices to a smart home digital twin?`,[
+`MQTT, a lightweight publish/subscribe protocol that uses a broker`,
+`FTP, the file transfer protocol`,
+`SMTP, the e-mail protocol`,
+`VGA, the video protocol`],"A",
+`Devices publish readings to topics on an MQTT broker, and the twin (and dashboards) subscribe to them. Its small overhead suits low-power devices and unreliable networks.`);
+Q(69,3,`The cloud server hosting a smart home's digital twin goes offline. According to the layered-safety principle, what should happen?`,[
+`All devices, including smoke alarms, should stop until the cloud returns`,
+`Local controllers and safety devices (thermostats, smoke and gas alarms, locks) keep working on their own; only the twin's monitoring and optimisation pause`,
+`The house should switch off its main power`,
+`The twin should be rebuilt from scratch before any device can run`],"B",
+`Safety-critical functions must never depend on the twin or the internet. The twin adds intelligence on top of devices that can operate independently.`);
+
+/* ---------- App logic ---------- */
+const STORE_KEY = "cs414p_quiz_v1";
+let answers = {};            // { questionNumber: chosenIndex }
+try { answers = JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch(e){ answers = {}; }
+function save(){ try { localStorage.setItem(STORE_KEY, JSON.stringify(answers)); } catch(e){} }
+
+let current = 0;
+const $ = id => document.getElementById(id);
+const byPart = p => DATA.filter(d => d.p === p).sort((a,b)=>a.n-b.n);
+const esc = s => s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+
+function partStats(p){
+  const list = byPart(p);
+  let done=0, ok=0;
+  list.forEach(d=>{ if(answers[d.n]!==undefined){ done++; if(answers[d.n]===d.a) ok++; }});
+  return {total:list.length, done, ok};
+}
+
+function renderTabs(){
+  $("tabs").innerHTML = PARTS.map((pt,i)=>{
+    const s = partStats(i);
+    return `<button class="tab ${i===current?"active":""}" data-p="${i}">
+      <div class="n">Part ${i+1}</div><div class="t">${esc(pt.name)}</div>
+      <div class="s">${s.done}/${s.total} answered · ${s.ok} correct</div></button>`;
+  }).join("");
+  document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{current=+b.dataset.p; render(); window.scrollTo({top:0,behavior:"smooth"});});
+}
+
+function renderStats(){
+  const s = partStats(current);
+  $("pDone").textContent = s.done; $("pTotal").textContent = s.total; $("pOk").textContent = s.ok;
+  $("barFill").style.width = (s.done/s.total*100)+"%";
+  let allDone=0, allOk=0;
+  DATA.forEach(d=>{ if(answers[d.n]!==undefined){ allDone++; if(answers[d.n]===d.a) allOk++; }});
+  $("allDone").textContent = allDone; $("allOk").textContent = allOk;
+  const res = $("result");
+  if(s.done===s.total){
+    const pct = Math.round(s.ok/s.total*100);
+    res.classList.remove("hidden");
+    res.innerHTML = `<h2>Part ${current+1} finished 🎉</h2>
+      <p>You scored <b>${s.ok} / ${s.total}</b> (${pct}%).</p>` +
+      (current<PARTS.length-1 ? `<button class="btn" id="nextPart">Next part →</button>` : `<p>That was the last part.</p>`);
+    const nb=$("nextPart"); if(nb) nb.onclick=()=>{current++;render();window.scrollTo({top:0,behavior:"smooth"});};
+  } else res.classList.add("hidden");
+}
+
+function feedbackHTML(d, chosen){
+  const letter = "ABCD"[d.a];
+  if(chosen===d.a){
+    return `<div class="fb ok"><strong>✔ True! Correct answer.</strong><p>${esc(d.e)}</p></div>`;
+  }
+  return `<div class="fb no"><strong>✘ False. The correct answer is ${letter}) ${esc(d.o[d.a])}</strong><p><b>Explanation:</b> ${esc(d.e)}</p></div>`;
+}
+
+function renderQuiz(){
+  const list = byPart(current);
+  $("quiz").innerHTML = list.map((d,idx)=>{
+    const chosen = answers[d.n];
+    const opts = d.o.map((t,i)=>{
+      let cls="";
+      if(chosen!==undefined){ if(i===d.a) cls="correct"; else if(i===chosen) cls="wrong"; }
+      return `<button class="opt ${cls}" data-n="${d.n}" data-i="${i}" ${chosen!==undefined?"disabled":""}>
+        <span class="l">${"ABCD"[i]}</span><span>${esc(t)}</span></button>`;
+    }).join("");
+    return `<div class="q" id="q${d.n}"><h3><span>${idx+1}.</span>${esc(d.q)}</h3>${opts}
+      <div class="fbbox">${chosen!==undefined?feedbackHTML(d,chosen):""}</div></div>`;
+  }).join("");
+  document.querySelectorAll(".opt").forEach(b=>b.onclick=()=>choose(+b.dataset.n,+b.dataset.i));
+}
+
+function choose(n,i){
+  if(answers[n]!==undefined) return;
+  answers[n]=i; save();
+  const d = DATA.find(x=>x.n===n);
+  const card = $("q"+n);
+  card.querySelectorAll(".opt").forEach(b=>{
+    const bi=+b.dataset.i; b.disabled=true;
+    if(bi===d.a) b.classList.add("correct"); else if(bi===i) b.classList.add("wrong");
+  });
+  card.querySelector(".fbbox").innerHTML = feedbackHTML(d,i);
+  renderTabs(); renderStats();
+}
+
+function render(){ renderTabs(); renderQuiz(); renderStats(); }
+
+$("resetPart").onclick=()=>{ byPart(current).forEach(d=>delete answers[d.n]); save(); render(); window.scrollTo({top:0,behavior:"smooth"}); };
+$("resetAll").onclick=()=>{ if(confirm("Reset all answers?")){ answers={}; save(); render(); } };
+
+render();
+</script>
+</body>
+</html>
